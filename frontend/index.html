@@ -1,0 +1,89 @@
+
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CertTrack Signum</title>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>CertTrack Signum</h1>
+      <p>Verifikasi dan pencabutan sertifikat berbasis blockchain</p>
+      <small>Prototype pengembangan — Kelompok 3</small>
+    </header>
+
+    <section>
+      <h2>1. Koneksi blockchain</h2>
+      <p id="network-status">Memeriksa jaringan...</p>
+      <button id="connect-wallet">Hubungkan Wallet Admin</button>
+      <p id="wallet-status">Wallet belum terhubung.</p>
+    </section>
+
+    <section>
+      <h2>2. Buat QR Sertifikat</h2>
+      <p>QR berisi alamat halaman verifikasi dan ID sertifikat.</p>
+      <label>ID Sertifikat</label>
+      <input id="qr-id" placeholder="SIGNUM-WEB-001" />
+      <button id="generate-qr">Buat QR</button>
+      <div class="qr-area">
+        <canvas id="qr-canvas"></canvas>
+      </div>
+      <button id="download-qr">Unduh QR PNG</button>
+    </section>
+
+    <section>
+      <h2>3. Terbitkan Sertifikat — Akun A</h2>
+      <p>Gunakan PDF final yang sudah memuat QR.</p>
+      <label>ID Sertifikat</label>
+      <input id="issue-id" placeholder="SIGNUM-WEB-001" />
+      <label>PDF Sertifikat Final</label>
+      <input id="issue-file" type="file" accept=".pdf,application/pdf" />
+      <button id="preview-hash">Hitung SHA-256</button>
+      <button id="issue-button">Terbitkan ke Blockchain</button>
+    </section>
+
+    <section>
+      <h2>4. Periksa Keaslian Sertifikat</h2>
+      <p>Siapa pun dapat melakukan pemeriksaan tanpa wallet.</p>
+      <label>ID Sertifikat</label>
+      <input id="verify-id" placeholder="SIGNUM-WEB-001" />
+      <label>PDF yang Akan Diperiksa</label>
+      <input id="verify-file" type="file" accept=".pdf,application/pdf" />
+      <button id="verify-button">Periksa Sertifikat</button>
+    </section>
+
+    <section>
+      <h2>5. Usulkan Pencabutan — Akun A</h2>
+      <label>ID Sertifikat</label>
+      <input id="revoke-id" placeholder="SIGNUM-WEB-001" />
+      <label>File PDF Berita Acara</label>
+      <input id="ba-file" type="file" accept=".pdf,application/pdf" />
+      <button id="propose-button">Ajukan Pencabutan</button>
+      <button id="pending-button">Lihat Proposal Pending</button>
+    </section>
+
+    <section>
+      <h2>6. Tinjau Pencabutan — Akun B</h2>
+      <label>ID Sertifikat</label>
+      <input id="review-id" placeholder="SIGNUM-WEB-001" />
+      <label>Proposal ID (PID)</label>
+      <input id="review-pid" type="number" min="1" placeholder="1" />
+      <label>Keputusan</label>
+      <select id="review-decision">
+        <option value="true">Setujui pencabutan</option>
+        <option value="false">Tolak pencabutan</option>
+      </select>
+      <button id="review-button">Kirim Keputusan</button>
+    </section>
+
+    <section>
+      <h2>7. Hasil Aktivitas Sistem</h2>
+      <pre id="output">Belum ada aktivitas.</pre>
+    </section>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

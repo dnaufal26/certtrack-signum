@@ -98,3 +98,29 @@ button:disabled {
   section, header { padding: 18px; }
   button { width: 100%; }
 }
+
+.verify-status {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 10px;
+  font-weight: bold;
+  text-align: center;
+  background: #edf2f7;
+  color: #334155;
+}
+
+.verify-status[data-status="VALID"] {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.verify-status[data-status="DICABUT"] {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.verify-status[data-status="TIDAK COCOK"],
+.verify-status[data-status="TIDAK TERDAFTAR"] {
+  background: #fef3c7;
+  color: #92400e;
+}

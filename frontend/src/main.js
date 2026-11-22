@@ -7,12 +7,18 @@ import {
 } from "ethers";
 import QRCode from "qrcode";
 
-// KONFIGURASI JARINGAN
-const RPC_URL = "http://127.0.0.1:8545";
-const CHAIN_ID = 31337n;
 
-// Ganti setelah deploy ke Hardhat
-const CONTRACT_ADDRESS = "GANTI_DENGAN_ALAMAT_KONTRAK";
+const RPC_URL =
+  import.meta.env.VITE_RPC_URL ||
+  "https://ethereum-sepolia-rpc.publicnode.com";
+
+const CHAIN_ID = BigInt(
+  import.meta.env.VITE_CHAIN_ID || "11155111"
+);
+
+const CONTRACT_ADDRESS =
+  import.meta.env.VITE_CONTRACT_ADDRESS || "0x4fA14044501169Ee12D955492f7457091Fc8fDbA";
+
 
 // ABI sesuai CertRegistry.sol pada repository
 const ABI = [
@@ -269,6 +275,11 @@ $("verify-button").addEventListener("click", () => run(async () => {
   } else {
     result = "VALID";
   }
+
+  const statusElement = $("verify-status");
+
+  statusElement.textContent = `Status: ${result}`;
+  statusElement.dataset.status = result;
 
   show(
     "HASIL VERIFIKASI: " + result + "\n\n" +

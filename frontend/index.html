@@ -201,6 +201,66 @@
           </button>
         </section>
       </div>
+      
+      <section id="archive-section">
+        <span class="section-tag">PENYIMPANAN PRIVAT</span>
+        <h2>5. Arsip Digital</h2>
+
+        <p>
+          Simpan dan pulihkan dokumen asli yang telah
+          dicatat pada blockchain.
+        </p>
+
+        <label for="archive-email">Email petugas</label>
+        <input id="archive-email" type="email"
+              autocomplete="username" />
+
+        <label for="archive-password">Password</label>
+        <input id="archive-password" type="password"
+              autocomplete="current-password" />
+
+        <button id="archive-login">Login Arsip</button>
+        <button id="archive-logout" class="secondary">
+          Keluar
+        </button>
+
+        <p id="archive-auth-status">
+          Belum login ke arsip.
+        </p>
+
+        <hr />
+
+        <label for="archive-id">ID Sertifikat</label>
+        <input id="archive-id"
+              placeholder="SIGNUM-WEB-001" />
+
+        <label for="archive-kind">Jenis dokumen</label>
+        <select id="archive-kind">
+          <option value="certificate">Sertifikat PDF</option>
+          <option value="minutes">Berita Acara Pencabutan</option>
+        </select>
+
+        <div id="archive-pid-row" hidden>
+          <label for="archive-pid">Proposal ID</label>
+          <input id="archive-pid" inputmode="numeric" />
+        </div>
+
+        <label for="archive-file">Dokumen asli</label>
+        <input id="archive-file" type="file"
+              accept=".pdf,application/pdf" />
+
+        <button id="archive-save">
+          Simpan ke Arsip
+        </button>
+
+        <button id="archive-download" class="secondary">
+          Cari dan Unduh Dokumen
+        </button>
+
+        <p id="archive-result" role="status"
+          aria-live="polite"></p>
+      </section>
+
 
       <section id="activity-section">
         <h2>Riwayat Aktivitas Terakhir</h2>

@@ -1,4 +1,4 @@
-
+import { initArchive } from "./archive.js";
 import "./style.css";
 import {
   BrowserProvider,
@@ -510,6 +510,14 @@ if (idFromUrl) {
 }
 
 // Informasi teknis koneksi hanya pada portal pengurus
+
 if (isAdmin) {
   checkNetwork();
+
+  initArchive({
+    getReadContract,
+    sha256File,
+    chainId: CHAIN_ID,
+    rpc
+  });
 }

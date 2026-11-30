@@ -34,6 +34,20 @@ const ABI = [
 
 const $ = (id) => document.getElementById(id);
 
+
+const params = new URLSearchParams(window.location.search);
+
+const isAdmin =
+  params.get("admin") === "1" && !params.has("id");
+
+$("public-view").hidden = isAdmin;
+$("admin-view").hidden = !isAdmin;
+
+document.title = isAdmin
+  ? "Portal Pengurus | CertTrack Signum"
+  : "Verifikasi Sertifikat | CertTrack Signum";
+
+
 const rpc = new JsonRpcProvider(RPC_URL);
 
 
@@ -107,7 +121,7 @@ async function getWriteContract(role = null) {
 
   if (network.chainId !== CHAIN_ID) {
     throw new Error(
-      "Pilih jaringan Hardhat Local dengan Chain ID 31337."
+      `Pilih jaringan yang sesuai (Chain ID ${CHAIN_ID}).`
     );
   }
 
@@ -181,6 +195,10 @@ $("connect-wallet").addEventListener("click", () => run(async () => {
 // 3. Membuat QR dari ID sertifikat
 let qrGenerated = false;
 
+$("qr-id").addEventListener("input", () => {
+  qrGenerated = false;
+});
+
 $("generate-qr").addEventListener("click", () => run(async () => {
   const id = getId("qr-id");
 
@@ -253,44 +271,106 @@ $("issue-button").addEventListener("click", () => run(async () => {
   );
 }));
 
+
 // 6. Memeriksa sertifikat tanpa wallet
-$("verify-button").addEventListener("click", () => run(async () => {
-  const id = getId("verify-id");
-  const file = getFile("verify-file");
-  const hash = await sha256File(file);
+$("verify-button").addEventListener("click", async () => {
+  const button = $("verify-button");
+  const status = $("verify-status");
+  const details = $("verify-details");
 
-  const contract = getReadContract();
+  button.disabled = true;
+  $("verify-id").disabled = true;
+  $("verify-file").disabled = true;
 
-  const [exists, matches, revoked, issuer] =
-    await contract.check(id, hash);
+  button.textContent = "Memeriksa sertifikat...";
+  status.dataset.status = "";
+  status.textContent = "Sedang melakukan pemeriksaan...";
+  details.hidden = true;
 
-  let result;
+  try {
+    const id = getId("verify-id");
+    const file = getFile("verify-file");
+    const hash = await sha256File(file);
 
-  if (!exists) {
-    result = "TIDAK TERDAFTAR";
-  } else if (!matches) {
-    result = "TIDAK COCOK";
-  } else if (revoked) {
-    result = "DICABUT";
-  } else {
-    result = "VALID";
+    const network = await rpc.getNetwork();
+
+    if (network.chainId !== CHAIN_ID) {
+      throw new Error("Jaringan RPC tidak sesuai.");
+    }
+
+    const contract = getReadContract();
+
+    const [exists, matches, revoked, issuer] =
+      await contract.check(id, hash);
+
+    let result;
+    let message;
+
+    if (!exists) {
+      result = "TIDAK TERDAFTAR";
+      message =
+        "ID sertifikat tidak ditemukan pada registry.";
+
+    } else if (revoked) {
+      result = "DICABUT";
+      message = matches
+        ? "Dokumen cocok, tetapi sertifikat telah dicabut."
+        : "ID telah dicabut dan PDF juga tidak cocok.";
+
+    } else if (!matches) {
+      result = "TIDAK COCOK";
+      message =
+        "PDF berbeda dari dokumen yang tercatat saat penerbitan.";
+
+    } else {
+      result = "VALID";
+      message =
+        "Dokumen cocok dengan catatan penerbitan dan masih berlaku.";
+    }
+
+    status.dataset.status = result;
+    status.textContent = `${result} — ${message}`;
+
+    $("verify-detail-output").textContent = [
+      `ID Sertifikat: ${id}`,
+      `Nama file: ${file.name}`,
+      `Terdaftar: ${exists}`,
+      `Hash cocok: ${matches}`,
+      `Dicabut: ${revoked}`,
+      `Alamat penerbit: ${issuer}`,
+      `SHA-256 kandidat: ${hash}`,
+      `Chain ID: ${CHAIN_ID}`,
+      `Contract: ${await contract.getAddress()}`
+    ].join("\n");
+
+    details.hidden = false;
+    details.open = false;
+
+  } catch (error) {
+    status.dataset.status = "ERROR";
+    status.textContent =
+      "Pemeriksaan belum dapat diselesaikan. " +
+      (error.shortMessage || error.message);
+
+    console.error(error);
+  } finally {
+    button.disabled = false;
+    $("verify-id").disabled = false;
+    $("verify-file").disabled = false;
+    button.textContent = "Periksa Sertifikat";
   }
+});
 
-  const statusElement = $("verify-status");
+function resetVerification() {
+  $("verify-status").dataset.status = "";
+  $("verify-status").textContent =
+    "Silakan lakukan pemeriksaan.";
+  $("verify-details").hidden = true;
+}
 
-  statusElement.textContent = `Status: ${result}`;
-  statusElement.dataset.status = result;
+$("verify-id").addEventListener("input", resetVerification);
+$("verify-file").addEventListener("change", resetVerification);
 
-  show(
-    "HASIL VERIFIKASI: " + result + "\n\n" +
-    "ID: " + id + "\n" +
-    "Terdaftar: " + exists + "\n" +
-    "Hash cocok: " + matches + "\n" +
-    "Dicabut: " + revoked + "\n" +
-    "Penerbit: " + issuer + "\n" +
-    "SHA-256 kandidat: " + hash
-  );
-}));
 
 // 7. Mengajukan pencabutan oleh A
 $("propose-button").addEventListener("click", () => run(async () => {
@@ -360,7 +440,15 @@ $("review-button").addEventListener("click", () => run(async () => {
   }
 
   const pid = BigInt(pidText);
-  const approved = $("review-decision").value === "true";
+  
+  const decision = $("review-decision").value;
+
+  if (decision !== "true" && decision !== "false") {
+    throw new Error("Pilih keputusan terlebih dahulu.");
+  }
+
+  const approved = decision === "true";
+
 
   const reader = getReadContract();
   const pendingPid = await reader.pendingProposalId(id);
@@ -387,12 +475,41 @@ $("review-button").addEventListener("click", () => run(async () => {
   );
 }));
 
-// Mengisi ID otomatis saat halaman dibuka dari QR
-const idFromUrl = new URLSearchParams(window.location.search).get("id");
+
+// Membaca ID dari QR
+const idFromUrl = params.get("id");
 
 if (idFromUrl) {
   $("verify-id").value = idFromUrl;
+  $("qr-notice").hidden = false;
+
+  const scrollToVerification = () => {
+    const section = $("verify-section");
+
+    section.classList.add("qr-arrival");
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    section.scrollIntoView({
+      behavior: reducedMotion ? "auto" : "smooth",
+      block: "start"
+    });
+  };
+
+  if (document.readyState === "complete") {
+    scrollToVerification();
+  } else {
+    window.addEventListener(
+      "load",
+      scrollToVerification,
+      { once: true }
+    );
+  }
 }
 
-// Memeriksa blockchain saat halaman pertama dibuka
-checkNetwork();
+// Informasi teknis koneksi hanya pada portal pengurus
+if (isAdmin) {
+  checkNetwork();
+}

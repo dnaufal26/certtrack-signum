@@ -3,89 +3,384 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CertTrack Signum</title>
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#122640" />
+  <title>CertTrack Signum | Verifikasi Sertifikat</title>
 </head>
 <body>
-  <main>
-    <header>
-      <h1>CertTrack Signum</h1>
-      <p>Verifikasi dan pencabutan sertifikat berbasis blockchain</p>
-      <small>Prototype pengembangan — Kelompok 3</small>
-    </header>
-
-    <section>
-      <h2>1. Koneksi blockchain</h2>
-      <p id="network-status">Memeriksa jaringan...</p>
-      <button id="connect-wallet">Hubungkan Wallet Admin</button>
-      <p id="wallet-status">Wallet belum terhubung.</p>
-    </section>
-
-    <section>
-      <h2>2. Buat QR Sertifikat</h2>
-      <p>QR berisi alamat halaman verifikasi dan ID sertifikat.</p>
-      <label>ID Sertifikat</label>
-      <input id="qr-id" placeholder="SIGNUM-WEB-001" />
-      <button id="generate-qr">Buat QR</button>
-      <div class="qr-area">
-        <canvas id="qr-canvas"></canvas>
+  <nav class="navbar">
+    <div class="nav-inner">
+      <a href="./" class="brand">
+        <span class="brand-mark">CT</span>
+        <span>
+          <strong>CertTrack Signum</strong>
+          <small>Digital Certificate Registry</small>
+        </span>
+      </a>
+      <div class="nav-links">
+        <a href="./">Verifikasi</a>
+        <a href="?admin=1" class="nav-admin">
+          Portal Pengurus
+        </a>
       </div>
-      <button id="download-qr">Unduh QR PNG</button>
-    </section>
+    </div>
+  </nav>
 
-    <section>
-      <h2>3. Terbitkan Sertifikat — Akun A</h2>
-      <p>Gunakan PDF final yang sudah memuat QR.</p>
-      <label>ID Sertifikat</label>
-      <input id="issue-id" placeholder="SIGNUM-WEB-001" />
-      <label>PDF Sertifikat Final</label>
-      <input id="issue-file" type="file" accept=".pdf,application/pdf" />
-      <button id="preview-hash">Hitung SHA-256</button>
-      <button id="issue-button">Terbitkan ke Blockchain</button>
-    </section>
+  <main>
+    <!-- PORTAL PUBLIK -->
+    <div id="public-view">
+      <header class="hero">
+        <span class="eyebrow">PORTAL VERIFIKASI SERTIFIKAT</span>
+        <h1>Pastikan sertifikat Anda autentik.</h1>
+        <p>
+          Periksa kecocokan dokumen dengan catatan
+          penerbitan sertifikat berbasis blockchain.
+        </p>
+      </header>
 
-    <section>
-      <h2>4. Periksa Keaslian Sertifikat</h2>
-      <p>Siapa pun dapat melakukan pemeriksaan tanpa wallet.</p>
-      <label>ID Sertifikat</label>
-      <input id="verify-id" placeholder="SIGNUM-WEB-001" />
-      <label>PDF yang Akan Diperiksa</label>
-      <input id="verify-file" type="file" accept=".pdf,application/pdf" />
-      <button id="verify-button">Periksa Sertifikat</button>
-      <p id="verify-status" class="verify-status">
-        Belum ada pemeriksaan.
-      </p>
-    </section>
+      <section id="verify-section" class="verify-card">
+        <div class="section-heading">
+          <span class="section-tag">VERIFIKASI PUBLIK</span>
+          <h2>Periksa Sertifikat</h2>
+          <p>Tidak memerlukan login atau wallet.</p>
+        </div>
 
-    <section>
-      <h2>5. Usulkan Pencabutan — Akun A</h2>
-      <label>ID Sertifikat</label>
-      <input id="revoke-id" placeholder="SIGNUM-WEB-001" />
-      <label>File PDF Berita Acara</label>
-      <input id="ba-file" type="file" accept=".pdf,application/pdf" />
-      <button id="propose-button">Ajukan Pencabutan</button>
-      <button id="pending-button">Lihat Proposal Pending</button>
-    </section>
+        <p id="qr-notice" class="notice" hidden>
+          ID sertifikat telah terbaca dari QR.
+          Silakan pilih PDF untuk melanjutkan.
+        </p>
 
-    <section>
-      <h2>6. Tinjau Pencabutan — Akun B</h2>
-      <label>ID Sertifikat</label>
-      <input id="review-id" placeholder="SIGNUM-WEB-001" />
-      <label>Proposal ID (PID)</label>
-      <input id="review-pid" type="number" min="1" placeholder="1" />
-      <label>Keputusan</label>
-      <select id="review-decision">
-        <option value="true">Setujui pencabutan</option>
-        <option value="false">Tolak pencabutan</option>
-      </select>
-      <button id="review-button">Kirim Keputusan</button>
-    </section>
+        <label for="public-registry">Versi Sertifikat</label>
 
-    <section>
-      <h2>7. Hasil Aktivitas Sistem</h2>
-      <pre id="output">Belum ada aktivitas.</pre>
-    </section>
+        <select id="public-registry">
+          <option value="1">
+            V1 — Sertifikat terdahulu
+          </option>
+
+          <option value="2">
+            V2 — Sertifikat terbaru
+          </option>
+        </select>
+
+        <small>
+          Jika membuka melalui QR, versi akan dipilih otomatis.
+        </small>
+
+        <label for="verify-id">ID Sertifikat</label>
+        <input id="verify-id"
+               placeholder="Contoh: SIGNUM-WEB-001" />
+
+        <label for="verify-file">Dokumen sertifikat</label>
+        <div class="file-area">
+          <input id="verify-file" type="file"
+                 accept=".pdf,application/pdf" />
+          <small>
+            Pilih PDF asli yang ingin diperiksa.
+            File tidak diunggah ke server saat verifikasi.
+          </small>
+        </div>
+
+        <button id="verify-button" class="primary full">
+          Periksa Sertifikat
+        </button>
+
+        <p id="verify-status" class="verify-status"
+           role="status" aria-live="polite">
+          Belum ada pemeriksaan.
+        </p>
+
+        <details id="verify-details" hidden>
+          <summary>Detail pemeriksaan teknis</summary>
+          <pre id="verify-detail-output"></pre>
+        </details>
+      </section>
+
+      <div class="feature-grid">
+        <article class="feature">
+          <h3>Integritas dokumen</h3>
+          <p>Memeriksa kecocokan sidik jari digital PDF.</p>
+        </article>
+        <article class="feature">
+          <h3>Verifikasi independen</h3>
+          <p>Catatan dibaca dari smart contract.</p>
+        </article>
+        <article class="feature">
+          <h3>Status penerbitan</h3>
+          <p>Mengetahui apakah sertifikat telah dicabut.</p>
+        </article>
+      </div>
+
+      <section class="guide">
+        <h2>Bagaimana cara memeriksa?</h2>
+        <ol>
+          <li>Masukkan ID sertifikat atau pindai QR.</li>
+          <li>Pilih dokumen PDF yang ingin diperiksa.</li>
+          <li>Klik Periksa Sertifikat dan baca hasilnya.</li>
+        </ol>
+      </section>
+    </div>
+
+    <!-- PORTAL PENGURUS -->
+    <div id="admin-view" hidden>
+      <header class="admin-hero">
+        <span class="eyebrow">CERTIFICATE MANAGEMENT</span>
+        <h1>Portal Pengurus</h1>
+        <p>Kelola penerbitan dan pencabutan sertifikat.</p>
+      </header>
+
+      <section>
+        <h2>Koneksi dan Identitas Pengurus</h2>
+
+        <label for="admin-registry">
+          Registry yang Dikelola
+        </label>
+
+        <select id="admin-registry">
+          <option value="1">
+            V1 — Registry lama
+          </option>
+
+          <option value="2" selected>
+            V2 — Registry terbaru
+          </option>
+        </select>
+
+        <small>
+          Gunakan V2 untuk penerbitan sertifikat baru.
+          V1 dipertahankan untuk pengelolaan data terdahulu.
+        </small>
+
+        <p id="network-status">Memeriksa jaringan...</p>
+        <button id="connect-wallet">
+          Hubungkan Wallet Admin
+        </button>
+        <p id="wallet-status">Wallet belum terhubung.</p>
+      </section>
+
+      <div class="admin-grid">
+        <section>
+          <span class="section-tag">PENERBIT A</span>
+          <h2>1. Siapkan QR Sertifikat</h2>
+          <label for="qr-id">ID Sertifikat</label>
+          <input id="qr-id" placeholder="SIGNUM-WEB-001" />
+          <button id="generate-qr">Buat QR</button>
+          <div class="qr-area">
+            <canvas id="qr-canvas"></canvas>
+          </div>
+          <button id="download-qr" class="secondary">
+            Unduh QR PNG
+          </button>
+        </section>
+
+        <section>
+          <span class="section-tag">PENERBIT A</span>
+          <h2>2. Terbitkan Sertifikat</h2>
+          <p>Gunakan PDF final yang sudah memuat QR.</p>
+
+          <label for="issue-id">ID Sertifikat</label>
+          <input id="issue-id"
+                 placeholder="SIGNUM-WEB-001" />
+
+          <label for="issue-file">PDF Final</label>
+          <input id="issue-file" type="file"
+                 accept=".pdf,application/pdf" />
+
+          <button id="preview-hash" class="secondary">
+            Hitung SHA-256
+          </button>
+          <button id="issue-button">
+            Terbitkan Sertifikat
+          </button>
+        </section>
+
+        <section>
+          <span class="section-tag">PENERBIT A</span>
+          <h2>3. Ajukan Pencabutan</h2>
+
+          <label for="revoke-id">ID Sertifikat</label>
+          <input id="revoke-id"
+                 placeholder="SIGNUM-WEB-001" />
+
+          <label for="ba-file">Berita Acara PDF</label>
+          <input id="ba-file" type="file"
+                 accept=".pdf,application/pdf" />
+
+          <button id="propose-button">
+            Ajukan Pencabutan
+          </button>
+          <button id="pending-button" class="secondary">
+            Lihat Usulan Pending
+          </button>
+        </section>
+
+        <section>
+          <span class="section-tag">PENGESAH B</span>
+          <h2>4. Tinjau Pencabutan</h2>
+
+          <label for="review-id">ID Sertifikat</label>
+          <input id="review-id"
+                 placeholder="SIGNUM-WEB-001" />
+
+          <label for="review-pid">Proposal ID</label>
+          <input id="review-pid" type="number" min="1" />
+
+          <!-- Pemeriksaan berita acara oleh Approver B -->
+
+          <label for="review-ba-file">
+            PDF Berita Acara untuk Ditinjau
+          </label>
+
+          <input
+            id="review-ba-file"
+            type="file"
+            accept=".pdf,application/pdf"
+          />
+
+          <small>
+            Pilih PDF berita acara yang diterima dari
+            Issuer A untuk memeriksa integritas dokumen.
+          </small>
+
+          <button id="check-ba-button" type="button">
+            Periksa Hash Berita Acara
+          </button>
+          <button id="review-from-archive" type="button" class="secondary" disabled>
+            Ambil Berita Acara dari Arsip
+          </button>
+          <a id="review-archive-pdf" target="_blank" rel="noopener" hidden>Buka PDF Terverifikasi</a>
+
+          <p
+            id="review-ba-status"
+            role="status"
+            aria-live="polite"
+            style="white-space: pre-wrap; overflow-wrap: anywhere;"
+          >
+            Berita acara belum diperiksa.
+          </p>
+
+          <!-- Akhir pemeriksaan berita acara -->
+
+          <label for="review-decision">Keputusan</label>
+          <select id="review-decision">
+            <option value="">Pilih keputusan</option>
+            <option value="true">Setujui pencabutan</option>
+            <option value="false">Tolak pencabutan</option>
+          </select>
+
+          <button id="review-button">
+            Kirim Keputusan
+          </button>
+        </section>
+      </div>
+
+      <section id="governance-section" hidden>
+        <h2>Tata Kelola Registry V2</h2>
+        <p>Hubungkan wallet Governance G untuk mengganti pengurus atau membatalkan usulan pencabutan.</p>
+        <div class="admin-grid">
+          <div>
+            <label for="new-issuer">Alamat penerbit A yang baru</label>
+            <input id="new-issuer" autocomplete="off" placeholder="0x…" />
+            <label for="new-approver">Alamat pengesah B yang baru</label>
+            <input id="new-approver" autocomplete="off" placeholder="0x…" />
+            <button id="rotate-roles" type="button" disabled>Ganti Pengurus</button>
+          </div>
+          <div>
+            <label for="cancel-id">ID sertifikat dengan usulan pending</label>
+            <input id="cancel-id" />
+            <button id="cancel-proposal" type="button" disabled>Batalkan Usulan</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="archive-section">
+        <span class="section-tag">PENYIMPANAN PRIVAT</span>
+        <h2>5. Arsip Digital</h2>
+
+        <p>
+          Simpan dan pulihkan dokumen asli yang telah
+          dicatat pada blockchain.
+        </p>
+
+        <label for="archive-email">Email petugas</label>
+        <input id="archive-email" type="email"
+              autocomplete="username" />
+
+        <label for="archive-password">Password</label>
+        <input id="archive-password" type="password"
+              autocomplete="current-password" />
+
+        <button id="archive-login">Login Arsip</button>
+        <button id="archive-logout" class="secondary">
+          Keluar
+        </button>
+
+        <p id="archive-auth-status">
+          Belum login ke arsip.
+        </p>
+
+        <hr />
+
+        <!-- Pemilihan registry arsip -->
+        <label for="archive-registry">
+          Registry Dokumen
+        </label>
+
+        <select id="archive-registry" required>
+          <option value="">Pilih registry dokumen</option>
+          <option value="1">V1 — Arsip sertifikat terdahulu</option>
+          <option value="2">V2 — Arsip sertifikat terbaru</option>
+        </select>
+
+        <small>
+          Pilih registry tempat dokumen tercatat.
+          Pilihan ini terpisah dari registry pengelolaan blockchain.
+        </small>
+
+        <label for="archive-id">ID Sertifikat</label>
+        <input id="archive-id"
+              placeholder="SIGNUM-WEB-001" />
+
+        <label for="archive-kind">Jenis dokumen</label>
+        <select id="archive-kind">
+          <option value="certificate">Sertifikat PDF</option>
+          <option value="minutes">Berita Acara Pencabutan</option>
+        </select>
+
+        <div id="archive-pid-row" hidden>
+          <label for="archive-pid">Proposal ID</label>
+          <input id="archive-pid" inputmode="numeric" />
+        </div>
+
+        <label for="archive-file">Dokumen asli</label>
+        <input id="archive-file" type="file"
+              accept=".pdf,application/pdf" />
+
+        <button id="archive-save">
+          Simpan ke Arsip
+        </button>
+
+        <button id="archive-download" class="secondary">
+          Cari dan Unduh Dokumen
+        </button>
+
+        <p id="archive-result" role="status"
+          aria-live="polite"></p>
+      </section>
+
+
+      <section id="activity-section">
+        <h2>Riwayat Aktivitas Terakhir</h2>
+        <pre id="output" aria-live="polite">
+Belum ada aktivitas.</pre>
+      </section>
+    </div>
   </main>
+
+  <footer>
+    <strong>CertTrack Signum</strong>
+    <p>Prototype akademik sistem sertifikasi digital.</p>
+  </footer>
 
   <script type="module" src="/src/main.js"></script>
 </body>

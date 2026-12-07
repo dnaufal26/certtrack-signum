@@ -1,11 +1,13 @@
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, isAuthSessionMissingError } from "@supabase/supabase-js";
+import { validateDocumentHash, verifyArchivedPdf } from "./archive-integrity.js";
 
 export function initArchive({
   getReadContract,
   sha256File,
   chainId,
-  rpc
+  rpc,
+  onSessionEnded
 }) {
   const $ = (id) => document.getElementById(id);
 
@@ -25,11 +27,19 @@ export function initArchive({
       $(id).disabled = true;
     }
 
-    return;
+    return null;
   }
 
   const supabase = createClient(url, key);
   const bucket = supabase.storage.from("certificates");
+  const authStatus = $("archive-auth-status");
+
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") {
+      authStatus.textContent = "Belum login ke arsip.";
+      onSessionEnded();
+    }
+  });
 
   function show(text) {
     $("archive-result").textContent = text;
@@ -89,9 +99,10 @@ async function run(action) {
     const { data: { user }, error } =
       await supabase.auth.getUser();
 
-    if (error || !user) {
+    if (isAuthSessionMissingError(error) || error?.status === 401 || (!error && !user)) {
       throw new Error("Silakan login sebagai petugas arsip.");
     }
+    if (error) throw new Error("Layanan autentikasi belum dapat memeriksa sesi. Coba lagi.");
 
     const { data, error: memberError } = await supabase
       .from("archive_members")
@@ -99,10 +110,13 @@ async function run(action) {
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (memberError) throw memberError;
-
+    if (memberError) {
+      throw new Error("Sesi terautentikasi, tetapi keanggotaan arsip belum dapat diperiksa. Coba lagi.");
+    }
     if (!data) {
-      throw new Error("Akun tidak memiliki akses arsip.");
+      await supabase.auth.signOut({ scope: "local" });
+      authStatus.textContent = "Akun tidak memiliki akses arsip.";
+      throw new Error(authStatus.textContent);
     }
 
     return user;
@@ -110,43 +124,35 @@ async function run(action) {
 
   $("archive-login").addEventListener("click", () =>
     run(async () => {
+      const email = $("archive-email").value.trim();
+      const password = $("archive-password").value;
+      if (!email || !password) throw new Error("Isi email dan kata sandi akun petugas.");
+
       const { error } =
         await supabase.auth.signInWithPassword({
-          email: $("archive-email").value.trim(),
-          password: $("archive-password").value
+          email, password
         });
 
       $("archive-password").value = "";
 
-      if (error) throw error;
-
-      try {
-        const user = await requireMember();
-
-        $("archive-auth-status").textContent =
-          `Petugas terautentikasi: ${user.email}`;
-
-        show("Login arsip berhasil.");
-      } catch (error) {
-        await supabase.auth.signOut();
-
-        $("archive-auth-status").textContent =
-          "Akses arsip tidak diizinkan.";
-
-        throw error;
+      if (error) {
+        const messages = {
+          invalid_credentials: "Email atau kata sandi tidak cocok. Gunakan akun petugas yang terdaftar.",
+          email_not_confirmed: "Konfirmasi email akun petugas sebelum login.",
+          over_request_rate_limit: "Terlalu banyak permintaan login. Coba kembali beberapa saat lagi.",
+        };
+        throw new Error(messages[error.code] ?? "Login belum berhasil. Periksa koneksi dan coba lagi.");
       }
+      await requireMember();
+      authStatus.textContent = "Petugas arsip terautentikasi.";
+      show("Login arsip berhasil.");
     })
   );
 
   $("archive-logout").addEventListener("click", () =>
     run(async () => {
-      const { error } = await supabase.auth.signOut();
-
+      const { error } = await supabase.auth.signOut({ scope: "local" });
       if (error) throw error;
-
-      $("archive-auth-status").textContent =
-        "Belum login ke arsip.";
-
       show("Berhasil keluar.");
     })
   );
@@ -156,15 +162,8 @@ async function run(action) {
     if (error) throw error;
     if (!data.session) return;
 
-    try {
-      const user = await requireMember();
-      $("archive-auth-status").textContent =
-        `Petugas terautentikasi: ${user.email}`;
-    } catch (error) {
-      await supabase.auth.signOut();
-      $("archive-auth-status").textContent = "Akses arsip tidak diizinkan.";
-      throw error;
-    }
+    await requireMember();
+    authStatus.textContent = "Petugas arsip terautentikasi.";
   });
 
   $("archive-kind").addEventListener("change", () => {
@@ -276,41 +275,6 @@ async function run(action) {
     };
   }
 
-  // Memastikan dokumen benar-benar cocok dengan blockchain
-  async function validateHash(ctx, hash) {
-    if (ctx.kind === "certificate") {
-      const [exists, matches, revoked] =
-        await ctx.contract.check(ctx.id, hash);
-
-      if (!exists) {
-        throw new Error("Sertifikat belum terdaftar.");
-      }
-
-      if (!matches) {
-        throw new Error("Hash PDF tidak cocok.");
-      }
-
-      return revoked
-        ? "DICABUT"
-        : "VALID";
-    }
-
-    const [baHash, status] =
-      await ctx.contract.revokeProposals(
-        ctx.id, BigInt(ctx.pid)
-      );
-
-    if (status === 0n) {
-      throw new Error("Proposal tidak ditemukan.");
-    }
-
-    if (baHash.toLowerCase() !== hash.toLowerCase()) {
-      throw new Error("Hash berita acara tidak cocok.");
-    }
-
-    return `Status proposal: ${status}`;
-  }
-
   function pathFor(ctx, hash) {
     return [
       ctx.chain,
@@ -346,15 +310,15 @@ async function run(action) {
 
     if (error) throw error;
 
-    const actualHash = await sha256File(data);
+    return verifyArchivedPdf(ctx, data, hash, sha256File);
+  }
 
-    if (actualHash.toLowerCase() !== hash.toLowerCase()) {
-      throw new Error("Integritas file arsip gagal.");
-    }
-
-    const status = await validateHash(ctx, actualHash);
-
-    return { data, status };
+  async function readArchivedDocument(input) {
+    await requireMember();
+    const ctx = await getContext(input);
+    const entry = await findEntry(ctx);
+    if (!entry) throw new Error("Indeks arsip tidak ditemukan untuk registry, ID, jenis dokumen, dan PID ini.");
+    return retrieve(ctx, entry.file_hash);
   }
 
   // Menyimpan file yang sudah tercatat di blockchain
@@ -378,7 +342,7 @@ async function run(action) {
 
       show("Memeriksa hash terhadap blockchain...");
 
-      const status = await validateHash(ctx, hash);
+      const status = await validateDocumentHash(ctx, hash);
       const existing = await findEntry(ctx);
 
       if (existing) {
@@ -446,30 +410,14 @@ async function run(action) {
     run(async () => {
       const input = getInput();
 
-      await requireMember();
-
-      const ctx = await getContext(input);
-      const entry = await findEntry(ctx);
-
-      if (!entry) {
-        throw new Error(
-          `Indeks arsip belum ditemukan.\n` +
-          `Registry: V${ctx.version}\n` +
-          `Chain ID: ${ctx.chain}\n` +
-          `Contract: ${ctx.address}\n` +
-          `ID: ${ctx.id}`
-        );
-      }
-
-      const { data, status } =
-        await retrieve(ctx, entry.file_hash);
+      const { data, status, hash } = await readArchivedDocument(input);
 
       const objectUrl = URL.createObjectURL(data);
       const link = document.createElement("a");
 
       link.href = objectUrl;
       link.download =
-       `v${ctx.version}-${ctx.id}-${ctx.kind}-${ctx.pid}.pdf`;
+        `v${input.version}-${input.id}-${input.kind}-${input.pid}.pdf`;
 
       document.body.appendChild(link);
       link.click();
@@ -479,8 +427,20 @@ async function run(action) {
 
       show(
         "DOKUMEN BERHASIL DIPULIHKAN. " +
-        `Hash cocok dengan blockchain. ${status}`
+        `Hash cocok dengan blockchain. ${status}\nSHA-256: ${hash}`
       );
     })
   );
+
+  return {
+    async readMinutes(version, id, pid) {
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) {
+        throw new Error("ID ini tidak memenuhi format arsip. Pilih PDF berita acara secara manual.");
+      }
+      const { data, hash } = await readArchivedDocument({
+        version, id, kind: "minutes", pid: pid.toString()
+      });
+      return { data, hash };
+    }
+  };
 }

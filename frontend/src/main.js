@@ -217,6 +217,9 @@ async function getWalletRoles(reader, address, version) {
 
 // Menyimpan hasil pemeriksaan kewenangan wallet
 let walletPermissions = null;
+let archiveClient = null;
+let archivedMinutes = null;
+let reviewContextRevision = 0;
 
 // Mengatur tombol transaksi berdasarkan peran wallet
 function applyTransactionPermissions() {
@@ -252,6 +255,8 @@ function applyTransactionPermissions() {
   // Kewenangan Approver B
   $("review-button").disabled =
     isBusy || !canReview;
+  $("review-from-archive").disabled =
+    isBusy || !canReview || !archiveClient;
   $("governance-section").hidden = version !== "2";
   $("rotate-roles").disabled = isBusy || !canGovern;
   $("cancel-proposal").disabled = isBusy || !canGovern;
@@ -1044,7 +1049,8 @@ async function withRevokeControls(action) {
     $("review-decision"),
     $("connect-wallet"),
     $("review-ba-file"),
-    $("check-ba-button")
+    $("check-ba-button"),
+    $("review-from-archive")
   ];
 
 
@@ -1272,18 +1278,36 @@ $("pending-button").addEventListener("click", () => run(async () => {
 
 
 // Membersihkan hasil pemeriksaan berita acara
+function clearArchivedMinutes() {
+  ++reviewContextRevision;
+  if (!archivedMinutes) return;
+  URL.revokeObjectURL(archivedMinutes.url);
+  const link = $("review-archive-pdf");
+  link.removeAttribute("href");
+  link.hidden = true;
+  archivedMinutes = null;
+}
+
 function resetReviewBA(clearFile = false) {
   $("review-ba-status").textContent =
     "Berita acara belum diperiksa.";
 
   if (clearFile) {
     $("review-ba-file").value = "";
+    clearArchivedMinutes();
   }
 }
 
+function getReviewPid() {
+  const text = $("review-pid").value.trim();
+  if (!/^[1-9][0-9]{0,77}$/.test(text) || BigInt(text) >= (1n << 256n)) {
+    throw new Error("PID harus berupa bilangan bulat positif yang sesuai dengan batas blockchain.");
+  }
+  return BigInt(text);
+}
+
 // Membandingkan PDF berita acara dengan hash blockchain
-async function compareReviewBA(expectedHash) {
-  const file = getFile("review-ba-file");
+async function compareReviewBA(expectedHash, file = archivedMinutes?.file ?? getFile("review-ba-file")) {
   const actualHash = await sha256File(file);
 
   const matches =
@@ -1309,6 +1333,7 @@ async function compareReviewBA(expectedHash) {
 
 // Membersihkan hasil jika konteks pemeriksaan berubah
 $("review-ba-file").addEventListener("change", () => {
+  clearArchivedMinutes();
   resetReviewBA();
 });
 
@@ -1331,15 +1356,7 @@ $("check-ba-button").addEventListener("click", () => run(async () => {
     resetReviewBA();
 
     const id = getId("review-id");
-    const pidText = $("review-pid").value.trim();
-
-    if (!/^[1-9][0-9]*$/.test(pidText)) {
-      throw new Error(
-        "PID harus berupa bilangan bulat positif."
-      );
-    }
-
-    const pid = BigInt(pidText);
+    const pid = getReviewPid();
 
     // Memastikan jaringan RPC sesuai
     const network = await rpc.getNetwork();
@@ -1378,6 +1395,33 @@ $("check-ba-button").addEventListener("click", () => run(async () => {
 
 
 // 9. Persetujuan atau penolakan oleh B
+$("review-from-archive").addEventListener("click", () => run(async () => {
+  await withRevokeControls(async (version) => {
+    const id = getId("review-id");
+    const pid = getReviewPid();
+    resetReviewBA(true);
+    const revision = reviewContextRevision;
+    const contract = await getWriteContract("B", version);
+    if (await contract.pendingProposalId(id) !== pid) {
+      throw new Error("PID bukan proposal pending pada registry ini.");
+    }
+    const { data, hash } = await archiveClient.readMinutes(version, id, pid);
+    const [expectedHash, status] = await contract.revokeProposals(id, pid);
+    if (status !== 1n || expectedHash.toLowerCase() !== hash) {
+      throw new Error("Proposal atau dokumen arsip berubah. Muat ulang berita acara.");
+    }
+    const file = new File([data], `BA-V${version}-${id}-${pid}.pdf`, { type: "application/pdf" });
+    if (revision !== reviewContextRevision) return;
+    const matches = await compareReviewBA(expectedHash, file);
+    if (!matches || revision !== reviewContextRevision) return;
+    const link = $("review-archive-pdf");
+    const url = URL.createObjectURL(file);
+    archivedMinutes = { file, url };
+    link.href = url;
+    link.hidden = false;
+  });
+}));
+
 $("review-button").addEventListener("click", () => run(async () => {
   await withRevokeControls(async (version) => {
 
@@ -1385,15 +1429,7 @@ $("review-button").addEventListener("click", () => run(async () => {
     const id = getId("review-id");
 
     // Memvalidasi Proposal ID
-    const pidText = $("review-pid").value.trim();
-
-    if (!/^[1-9][0-9]*$/.test(pidText)) {
-      throw new Error(
-        "PID harus berupa bilangan bulat positif."
-      );
-    }
-
-    const pid = BigInt(pidText);
+    const pid = getReviewPid();
 
     // Membaca keputusan Approver B
     const decision = $("review-decision").value;
@@ -1430,7 +1466,7 @@ $("review-button").addEventListener("click", () => run(async () => {
 
       resetReviewBA();
 
-      if ($("review-ba-file").files.length === 0) {
+      if (!archivedMinutes && $("review-ba-file").files.length === 0) {
         throw new Error(
           "Pilih PDF berita acara sebelum menyetujui pencabutan."
         );
@@ -1454,6 +1490,9 @@ $("review-button").addEventListener("click", () => run(async () => {
       ? "Sertifikat akan dicabut secara permanen."
       : "Sertifikat akan tetap aktif.";
 
+    // Periksa juga konflik pengusul yang menjadi B sebelum konfirmasi.
+    await contract.reviewRevoke.staticCall(id, pid, approved);
+
     // Konfirmasi sebelum mengirim transaksi
     const confirmed = window.confirm(
       "Konfirmasi keputusan pencabutan\n\n" +
@@ -1471,10 +1510,7 @@ $("review-button").addEventListener("click", () => run(async () => {
       return;
     }
 
-    // Simulasi transaksi sebelum dikirim
-    await contract.reviewRevoke.staticCall(
-      id, pid, approved
-    );
+
 
     show(
       "Menunggu persetujuan MetaMask...\n\n" +
@@ -1717,7 +1753,14 @@ if (isAdmin) {
   checkNetwork();
 
   import("./archive.js").then(({ initArchive }) => {
-    initArchive({ getReadContract, sha256File, chainId: CHAIN_ID, rpc });
+    archiveClient = initArchive({
+      getReadContract, sha256File, chainId: CHAIN_ID, rpc,
+      onSessionEnded: () => {
+        clearArchivedMinutes();
+        resetReviewBA();
+      }
+    });
+    applyTransactionPermissions();
   }).catch((error) => {
     $("archive-auth-status").textContent =
       "Arsip gagal dimuat. Muat ulang halaman untuk mencoba lagi.";
@@ -1732,11 +1775,13 @@ if (isAdmin) {
 
     // Ketika akun MetaMask berubah
     window.ethereum.on("accountsChanged", () => {
+      resetReviewBA(true);
       refreshWalletStatus();
     });
 
     // Ketika jaringan MetaMask berubah
     window.ethereum.on("chainChanged", () => {
+      resetReviewBA(true);
       refreshWalletStatus();
     });
 
@@ -1749,6 +1794,7 @@ if (isAdmin) {
     // Ketika provider kehilangan koneksi
     window.ethereum.on("disconnect", () => {
       ++walletRefreshSequence;
+      resetReviewBA(true);
 
       // Menghapus kewenangan wallet
       walletPermissions = null;

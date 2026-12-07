@@ -61,3 +61,5 @@ Supabase memakai tabel `archive_members` dan `archive_entries` serta bucket priv
 Rilis situs pertama dengan dukungan V2 dibangun dari [commit `696377d`](https://github.com/dnaufal26/certtrack-signum/commit/696377d83a2577d8fef5d3c0e394c02dae1804cf). [Vercel menandainya Ready pada environment Production](https://vercel.com/dnaufal26/certtrack-signum/CtKG3fQn6A2WY1u67T9UmHMVCh6d).
 
 Catatan kronologis tersedia di [docs/progress](docs/progress).
+
+Panduan rilis terkini tersedia di [SOP operasi dan pemeliharaan](docs/OPERATIONS.md) serta [bukti pengujian](docs/TEST-EVIDENCE.md).

@@ -12,7 +12,7 @@ export function initArchive({
   const url = import.meta.env.VITE_SUPABASE_URL;
   const key =
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-    
+
 
   if (!url || !key) {
     $("archive-auth-status").textContent =
@@ -35,29 +35,55 @@ export function initArchive({
     $("archive-result").textContent = text;
   }
 
-  let busy = false;
 
-  async function run(action) {
-    if (busy) return;
-    busy = true;
+let busy = false;
 
-    const buttons = [
-      "archive-login", "archive-logout",
-      "archive-save", "archive-download"
-    ].map($);
+async function run(action) {
+  if (busy) return;
 
-    buttons.forEach(b => b.disabled = true);
+  busy = true;
 
-    try {
-      await action();
-    } catch (error) {
-      show("GAGAL: " + (error.message || String(error)));
-      console.error(error);
-    } finally {
-      busy = false;
-      buttons.forEach(b => b.disabled = false);
-    }
+  const controls = [
+    "archive-login",
+    "archive-logout",
+    "archive-save",
+    "archive-download",
+    "archive-email",
+    "archive-password",
+    "archive-registry",
+    "archive-id",
+    "archive-kind",
+    "archive-pid",
+    "archive-file"
+  ].map($);
+
+  const previousStates =
+    controls.map(el => el.disabled);
+
+  controls.forEach(el => {
+    el.disabled = true;
+  });
+
+  try {
+    await action();
+
+  } catch (error) {
+    show(
+      "GAGAL: " +
+      (error.message || String(error))
+    );
+
+    console.error(error);
+
+  } finally {
+    busy = false;
+
+    controls.forEach((el, i) => {
+      el.disabled = previousStates[i];
+    });
   }
+}
+
 
   async function requireMember() {
     const { data: { user }, error } =
@@ -125,45 +151,122 @@ export function initArchive({
     })
   );
 
+  void run(async () => {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    if (!data.session) return;
+
+    try {
+      const user = await requireMember();
+      $("archive-auth-status").textContent =
+        `Petugas terautentikasi: ${user.email}`;
+    } catch (error) {
+      await supabase.auth.signOut();
+      $("archive-auth-status").textContent = "Akses arsip tidak diizinkan.";
+      throw error;
+    }
+  });
+
   $("archive-kind").addEventListener("change", () => {
     $("archive-pid-row").hidden =
       $("archive-kind").value !== "minutes";
   });
 
-  function getInput() {
-    const id = $("archive-id").value.trim();
-    const kind = $("archive-kind").value;
 
-    if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) {
-      throw new Error(
-        "ID hanya boleh berisi huruf, angka, - dan _."
-      );
+  // Membersihkan konteks arsip ketika registry diganti
+  $("archive-registry").addEventListener("change", () => {
+
+    $("archive-id").value = "";
+    $("archive-pid").value = "";
+    $("archive-file").value = "";
+
+    $("archive-kind").value = "certificate";
+    $("archive-pid-row").hidden = true;
+
+    show(
+      "Registry arsip berubah. " +
+      "Silakan masukkan kembali identitas dokumen."
+    );
+  });
+
+
+
+    function getInput() {
+      const version = $("archive-registry").value;
+      const id = $("archive-id").value.trim();
+      const kind = $("archive-kind").value;
+
+      // Registry wajib dipilih secara eksplisit
+      if (version !== "1" && version !== "2") {
+        throw new Error(
+          "Pilih registry dokumen terlebih dahulu."
+        );
+      }
+
+      // Memastikan ID aman untuk path penyimpanan
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) {
+        throw new Error(
+          "ID hanya boleh berisi huruf, angka, - dan _."
+        );
+      }
+
+      // Memastikan jenis dokumen dikenali
+      if (kind !== "certificate" && kind !== "minutes") {
+        throw new Error("Jenis dokumen tidak valid.");
+      }
+
+      // Sertifikat menggunakan PID 0
+      // Berita acara menggunakan PID aktual
+      const pid = kind === "minutes"
+        ? $("archive-pid").value.trim()
+        : "0";
+
+      if (kind === "minutes") {
+        if (!/^[1-9][0-9]{0,77}$/.test(pid)) {
+          throw new Error("Proposal ID tidak valid.");
+        }
+
+        const maxUint256 = (1n << 256n) - 1n;
+
+        if (BigInt(pid) > maxUint256) {
+          throw new Error("Proposal ID melebihi batas.");
+        }
+      }
+
+      return {
+        version,
+        id,
+        kind,
+        pid
+      };
     }
 
-    const pid = kind === "minutes"
-      ? $("archive-pid").value.trim()
-      : "0";
-
-    if (
-      kind === "minutes" &&
-      !/^[1-9][0-9]{0,77}$/.test(pid)
-    ) {
-      throw new Error("Proposal ID tidak valid.");
-    }
-
-    return { id, kind, pid };
-  }
 
   async function getContext(input) {
-    const contract = getReadContract();
+
+    // Menggunakan registry yang dipilih pada arsip
+    const contract = getReadContract(input.version);
+
+    // Memastikan jaringan blockchain sesuai
     const network = await rpc.getNetwork();
 
-    if (network.chainId !== chainId) {
-      throw new Error("Jaringan blockchain tidak sesuai.");
+    if (network.chainId !== BigInt(chainId)) {
+      throw new Error(
+        "Jaringan blockchain tidak sesuai."
+      );
     }
 
     const address =
       (await contract.getAddress()).toLowerCase();
+
+    // Memastikan kontrak tersedia
+    const code = await rpc.getCode(address);
+
+    if (code === "0x") {
+      throw new Error(
+        `Registry V${input.version} tidak ditemukan.`
+      );
+    }
 
     return {
       ...input,
@@ -302,7 +405,11 @@ export function initArchive({
       if (uploadError) {
         // Menangani kemungkinan file sudah terunggah,
         // tetapi metadata belum tersimpan.
-        await retrieve(ctx, hash);
+        try {
+          await retrieve(ctx, hash);
+        } catch {
+          throw uploadError;
+        }
       }
 
       const { error: insertError } = await supabase
@@ -345,7 +452,13 @@ export function initArchive({
       const entry = await findEntry(ctx);
 
       if (!entry) {
-        throw new Error("Indeks arsip belum ditemukan.");
+        throw new Error(
+          `Indeks arsip belum ditemukan.\n` +
+          `Registry: V${ctx.version}\n` +
+          `Chain ID: ${ctx.chain}\n` +
+          `Contract: ${ctx.address}\n` +
+          `ID: ${ctx.id}`
+        );
       }
 
       const { data, status } =
@@ -355,7 +468,8 @@ export function initArchive({
       const link = document.createElement("a");
 
       link.href = objectUrl;
-      link.download = `${ctx.id}-${ctx.kind}.pdf`;
+      link.download =
+       `v${ctx.version}-${ctx.id}-${ctx.kind}-${ctx.pid}.pdf`;
 
       document.body.appendChild(link);
       link.click();

@@ -6,6 +6,7 @@ import hardhatToolboxViemPlugin from "@nomicfoundation/hardhat-toolbox-viem";
 import { createHardhatRuntimeEnvironment } from "hardhat/hre";
 import solc from "solc";
 import { getAddress, getContract, zeroAddress } from "viem";
+import { verifyArchivedPdf } from "../../frontend/src/archive-integrity.js";
 
 const contractNames = ["CertRegistry", "CertRegistryV2"];
 const sources = Object.fromEntries(await Promise.all(contractNames.map(async (name) => {
@@ -25,7 +26,8 @@ function hash(bytes) {
   return `0x${createHash("sha256").update(bytes).digest("hex")}`;
 }
 const certificateHash = hash(pdf);
-const changedHash = hash(Buffer.concat([pdf, Buffer.from("\n% Test alteration\n")]));
+const minutesPdf = Buffer.concat([pdf, Buffer.from("\n% Berita acara uji\n")]);
+const changedHash = hash(minutesPdf);
 const id = "SIGNUM-REGRESSION-01";
 
 const { network } = await createHardhatRuntimeEnvironment({
@@ -105,6 +107,36 @@ for (const name of contractNames) {
       await registry.write.reviewRevoke([id, pid, true], { account: approver.account });
       assert.deepEqual(await registry.read.revokeProposals([id, pid]), [changedHash, 2]);
       assert.deepEqual(await registry.read.check([id, certificateHash]), [true, true, true, getAddress(issuer.account.address)]);
+    });
+
+    it("checks recovered certificate bytes against the index and the actual registry", async () => {
+      const registry = await deployRegistry();
+      await registry.write.issue([id, certificateHash]);
+      const context = {
+        id, kind: "certificate", pid: "0",
+        contract: { check: (...args) => registry.read.check(args) },
+      };
+      const recovered = await verifyArchivedPdf(context, pdf, certificateHash, hash);
+      assert.equal(recovered.status, "VALID");
+      assert.equal(recovered.hash, certificateHash);
+      await assert.rejects(verifyArchivedPdf(context, minutesPdf, certificateHash, hash), /Integritas file arsip gagal/);
+      await assert.rejects(verifyArchivedPdf(context, minutesPdf, changedHash, hash), /Hash PDF tidak cocok/);
+    });
+
+    it("recovers only the minutes associated with the selected proposal", async () => {
+      const registry = await deployRegistry();
+      await registry.write.issue([id, certificateHash]);
+      await registry.write.proposeRevoke([id, changedHash]);
+      const pid = await registry.read.pendingProposalId([id]);
+      const context = {
+        id, kind: "minutes", pid,
+        contract: { revokeProposals: (...args) => registry.read.revokeProposals(args) },
+      };
+      const recovered = await verifyArchivedPdf(context, minutesPdf, changedHash, hash);
+      assert.equal(recovered.status, "Status proposal: 1");
+      assert.equal(recovered.hash, changedHash);
+      await assert.rejects(verifyArchivedPdf(context, pdf, certificateHash, hash), /Hash berita acara tidak cocok/);
+      await assert.rejects(verifyArchivedPdf({ ...context, pid: pid + 1n }, minutesPdf, changedHash, hash), /Proposal tidak ditemukan/);
     });
   });
 }

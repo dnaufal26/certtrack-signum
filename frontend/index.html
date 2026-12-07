@@ -51,6 +51,22 @@
           Silakan pilih PDF untuk melanjutkan.
         </p>
 
+        <label for="public-registry">Versi Sertifikat</label>
+
+        <select id="public-registry">
+          <option value="1">
+            V1 — Sertifikat terdahulu
+          </option>
+
+          <option value="2">
+            V2 — Sertifikat terbaru
+          </option>
+        </select>
+
+        <small>
+          Jika membuka melalui QR, versi akan dipilih otomatis.
+        </small>
+
         <label for="verify-id">ID Sertifikat</label>
         <input id="verify-id"
                placeholder="Contoh: SIGNUM-WEB-001" />
@@ -115,6 +131,26 @@
 
       <section>
         <h2>Koneksi dan Identitas Pengurus</h2>
+
+        <label for="admin-registry">
+          Registry yang Dikelola
+        </label>
+
+        <select id="admin-registry">
+          <option value="1">
+            V1 — Registry lama
+          </option>
+
+          <option value="2" selected>
+            V2 — Registry terbaru
+          </option>
+        </select>
+
+        <small>
+          Gunakan V2 untuk penerbitan sertifikat baru.
+          V1 dipertahankan untuk pengelolaan data terdahulu.
+        </small>
+
         <p id="network-status">Memeriksa jaringan...</p>
         <button id="connect-wallet">
           Hubungkan Wallet Admin
@@ -189,6 +225,38 @@
           <label for="review-pid">Proposal ID</label>
           <input id="review-pid" type="number" min="1" />
 
+          <!-- Pemeriksaan berita acara oleh Approver B -->
+
+          <label for="review-ba-file">
+            PDF Berita Acara untuk Ditinjau
+          </label>
+
+          <input
+            id="review-ba-file"
+            type="file"
+            accept=".pdf,application/pdf"
+          />
+
+          <small>
+            Pilih PDF berita acara yang diterima dari
+            Issuer A untuk memeriksa integritas dokumen.
+          </small>
+
+          <button id="check-ba-button" type="button">
+            Periksa Hash Berita Acara
+          </button>
+
+          <p
+            id="review-ba-status"
+            role="status"
+            aria-live="polite"
+            style="white-space: pre-wrap; overflow-wrap: anywhere;"
+          >
+            Berita acara belum diperiksa.
+          </p>
+
+          <!-- Akhir pemeriksaan berita acara -->
+
           <label for="review-decision">Keputusan</label>
           <select id="review-decision">
             <option value="">Pilih keputusan</option>
@@ -201,7 +269,26 @@
           </button>
         </section>
       </div>
-      
+
+      <section id="governance-section" hidden>
+        <h2>Tata Kelola Registry V2</h2>
+        <p>Hubungkan wallet Governance G untuk mengganti pengurus atau membatalkan usulan pencabutan.</p>
+        <div class="admin-grid">
+          <div>
+            <label for="new-issuer">Alamat penerbit A yang baru</label>
+            <input id="new-issuer" autocomplete="off" placeholder="0x…" />
+            <label for="new-approver">Alamat pengesah B yang baru</label>
+            <input id="new-approver" autocomplete="off" placeholder="0x…" />
+            <button id="rotate-roles" type="button" disabled>Ganti Pengurus</button>
+          </div>
+          <div>
+            <label for="cancel-id">ID sertifikat dengan usulan pending</label>
+            <input id="cancel-id" />
+            <button id="cancel-proposal" type="button" disabled>Batalkan Usulan</button>
+          </div>
+        </div>
+      </section>
+
       <section id="archive-section">
         <span class="section-tag">PENYIMPANAN PRIVAT</span>
         <h2>5. Arsip Digital</h2>
@@ -229,6 +316,22 @@
         </p>
 
         <hr />
+
+        <!-- Pemilihan registry arsip -->
+        <label for="archive-registry">
+          Registry Dokumen
+        </label>
+
+        <select id="archive-registry" required>
+          <option value="">Pilih registry dokumen</option>
+          <option value="1">V1 — Arsip sertifikat terdahulu</option>
+          <option value="2">V2 — Arsip sertifikat terbaru</option>
+        </select>
+
+        <small>
+          Pilih registry tempat dokumen tercatat.
+          Pilihan ini terpisah dari registry pengelolaan blockchain.
+        </small>
 
         <label for="archive-id">ID Sertifikat</label>
         <input id="archive-id"

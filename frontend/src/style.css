@@ -1,6 +1,14 @@
 
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+}
+
 :root {
-  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  font-family: "Plus Jakarta Sans", "Segoe UI", Arial, sans-serif;
   color: #14263e;
   background: #f5f7fb;
   font-synthesis: none;
@@ -47,13 +55,12 @@ body {
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
+  flex: none;
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: var(--teal);
-  font-weight: 800;
+  object-fit: contain;
+  border-radius: 50%;
 }
 
 .brand small {
@@ -103,6 +110,7 @@ main {
 
 h1 {
   font-size: clamp(30px, 5vw, 48px);
+  font-weight: 800;
   line-height: 1.15;
   margin: 14px 0;
   letter-spacing: -1.5px;
@@ -169,6 +177,10 @@ button:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--teal);
   outline-offset: 3px;
+}
+
+input::file-selector-button {
+  font: inherit;
 }
 
 .file-area {
